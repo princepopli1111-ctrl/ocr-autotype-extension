@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="color-scheme" content="light">
+  <title>OCR AutoTyper</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="top">
+    <img src="../icons/icon48.png" alt="" width="26" height="26">
+    <div class="who">
+      <h1>OCR AutoTyper</h1>
+      <p id="site" class="site">&nbsp;</p>
+    </div>
+    <span id="status" class="pill idle">Idle</span>
+  </header>
+
+  <p id="notice" class="notice" hidden></p>
+
+  <section class="controls" aria-label="Controls">
+    <div class="row two">
+      <button id="btnConfig" class="btn">Start Configuration</button>
+      <button id="btnStart" class="btn primary">Start Automation</button>
+    </div>
+    <div class="row three">
+      <button id="btnPause" class="btn">Pause</button>
+      <button id="btnResume" class="btn">Resume</button>
+      <button id="btnStop" class="btn">Stop</button>
+    </div>
+  </section>
+
+  <section class="kpis" aria-label="Analytics">
+    <div class="kpi good" title="Entries typed and verified"><b id="sDone">0</b><span>Typed</span></div>
+    <div class="kpi bad" title="Entries that could not be typed or read (drops when a retry works)"><b id="sFailed">0</b><span>Failed</span></div>
+    <div class="kpi warn" title="Typed from an uncertain reading — worth a look"><b id="sHeld">0</b><span>To check</span></div>
+    <div class="kpi" title="Typed ÷ (typed + failed)"><b id="sRate">—</b><span>Success</span></div>
+    <div class="kpi" title="Average time from the text appearing to the field holding it"><b id="sLatency">—</b><span>Avg time</span></div>
+  </section>
+
+  <p class="facts" aria-label="Details">
+    <span><b id="sSources">0</b> regions → <b id="sDests">0</b> fields</span>
+    <span id="sCapture">—</span>
+    <span>last <b id="sLast">—</b></span>
+    <span id="fMin" hidden>fastest <b id="sMin">—</b></span>
+    <span id="fMax" hidden>slowest <b id="sMax">—</b></span>
+    <span id="fWait" hidden title="Longest time an entry waited for its field to become usable">longest wait <b id="sWait">—</b></span>
+    <span>confidence <b id="sConf">—</b></span>
+    <span title="Typing attempts repeated automatically or by you">retries <b id="sRetries">0</b></span>
+    <span id="fRecovered" hidden title="Failed entries that were typed after a retry">recovered <b id="sRecovered">0</b></span>
+    <span id="fCleared" hidden title="The page took the text and emptied the field itself">emptied by page <b id="sCleared">0</b></span>
+    <span id="fSubmitted" hidden title="Times the filled fields were sent (Enter or the chosen button)">submitted <b id="sSubmitted">0</b></span>
+  </p>
+
+  <section id="issuesBox" class="items issues" aria-label="Failed and to check" hidden>
+    <div class="lasthead">
+      <span id="issuesTitle">Needs attention</span>
+      <span class="acts">
+        <button id="btnAckAll" class="link" title="I checked them — clear the “to check” entries" hidden>All OK</button>
+        <button id="btnRetryFailed" class="link strong" title="Read and type every failed or blocked entry again" hidden>Retry failed</button>
+      </span>
+    </div>
+    <div id="reasons" class="why" hidden></div>
+    <ul id="issues"></ul>
+  </section>
+
+  <section class="last" aria-label="Last recognized text">
+    <div class="lasthead">
+      <span>Last recognized text</span>
+      <button id="btnCopyLast" class="link">Copy</button>
+    </div>
+    <pre id="lastText" class="mono empty">Nothing recognised yet</pre>
+  </section>
+
+  <details id="itemsBox" class="fold" hidden>
+    <summary><span>All regions <b id="itemsCount">0</b></span></summary>
+    <div class="foldacts">
+      <button id="btnCopyAll" class="link">Copy All Recognized Text</button>
+      <button id="btnRetype" class="link" title="Read everything again and re-type">Reprocess all</button>
+    </div>
+    <ul id="items" class="list"></ul>
+  </details>
+
+  <details id="settingsBox" class="fold settings">
+    <summary><span>Settings</span></summary>
+
+    <label class="switch">
+      <span><b>Automatic typing</b><small>Off = clipboard mode: text is recognised but not typed</small></span>
+      <input type="checkbox" id="autoType">
+    </label>
+
+    <label class="switch">
+      <span><b>Submit after typing</b><small id="submitHint">When every field is filled: presses Enter, or clicks the button chosen in Setup</small></span>
+      <input type="checkbox" id="autoSubmit">
+    </label>
+    <label class="switch">
+      <span><b>Submit uncertain entries too</b><small>Off = wait when an entry is marked “to check”</small></span>
+      <input type="checkbox" id="submitUncertain">
+    </label>
+
+    <div class="field">
+      <div class="fieldhead"><b>When a reading is uncertain</b></div>
+      <div class="seg" id="lowAction">
+        <button data-v="type">Type it anyway</button>
+        <button data-v="hold">Ask me first</button>
+      </div>
+      <small id="lowHint"></small>
+    </div>
+
+    <div class="field">
+      <div class="fieldhead"><b>OCR confidence threshold</b><output id="thresholdOut">80%</output></div>
+      <input type="range" id="threshold" min="50" max="99" step="1">
+      <small>Readings below this count as uncertain.</small>
+    </div>
+
+    <div class="field">
+      <div class="fieldhead"><b>Processing speed</b></div>
+      <div class="seg" id="speed">
+        <button data-v="turbo" title="Fastest: one OCR model, checks every 40 ms">Turbo</button>
+        <button data-v="balanced" title="Two OCR models must agree, checks every 100 ms">Balanced</button>
+        <button data-v="careful" title="Two models and a second look before typing">Careful</button>
+      </div>
+      <small id="speedHint"></small>
+    </div>
+
+    <div class="field">
+      <div class="fieldhead"><b>Look-alike characters</b></div>
+      <div class="seg" id="strictness">
+        <button data-v="relaxed">Relaxed</button>
+        <button data-v="standard">Standard</button>
+        <button data-v="strict">Strict</button>
+      </div>
+      <small id="strictHint"></small>
+    </div>
+
+    <div class="field inline">
+      <label for="typingDelay"><b>Typing delay</b><small>ms per character · 0 = instant</small></label>
+      <input type="number" id="typingDelay" min="0" max="500" step="5">
+    </div>
+
+    <div class="field inline">
+      <label for="pollMs"><b>Check interval</b><small>ms between visual checks · 0 = preset</small></label>
+      <input type="number" id="pollMs" min="0" max="5000" step="10">
+    </div>
+
+    <label class="switch">
+      <span><b>Overwrite non-empty fields</b><small>Off = never replace text that was already there</small></span>
+      <input type="checkbox" id="overwrite">
+    </label>
+    <label class="switch">
+      <span><b>Copy each new text</b><small>Also put every new recognition on the clipboard</small></span>
+      <input type="checkbox" id="autoCopy">
+    </label>
+    <label class="switch">
+      <span><b>Refill emptied fields</b><small>Type again if the field is cleared while the text is still shown</small></span>
+      <input type="checkbox" id="refill">
+    </label>
+    <label class="switch">
+      <span><b>Live capture</b><small>Fast screen reading (shows Chrome's tab-sharing mark)</small></span>
+      <input type="checkbox" id="liveCapture">
+    </label>
+    <label class="switch">
+      <span><b>On-page status panel</b><small>Show progress, failures and retry buttons on the page</small></span>
+      <input type="checkbox" id="showHud">
+    </label>
+    <label class="switch">
+      <span><b>Start automatically on this site</b><small>Begin as soon as the page opens</small></span>
+      <input type="checkbox" id="autoStart">
+    </label>
+  </details>
+
+  <footer class="foot">
+    <button id="btnClear" class="link danger">Clear Configuration</button>
+  </footer>
+
+  <script src="../content/core.js"></script>
+  <script src="../content/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

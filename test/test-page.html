@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR AutoTyper — test page</title>
+<style>
+  :root { --line: #dfe5ee; --muted: #5b6b82; --ok: #047857; --bad: #b91c1c; --wait: #92400e; --accent: #0369a1; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f4f6fa; color: #101828; font: 15px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  header h1 { margin: 0; font-size: 17px; font-weight: 650; }
+  header .score { font-weight: 650; font-variant-numeric: tabular-nums; }
+  header .score .ok { color: var(--ok); }
+  header .score .bad { color: var(--bad); }
+  header label { color: var(--muted); font-size: 13px; }
+  select, button { font: inherit; font-size: 13px; padding: 4px 9px; border: 1px solid #c5cfdd; border-radius: 6px; background: #fff; color: inherit; cursor: pointer; }
+  button:hover { background: #eef2f7; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px 24px 80px; }
+  .how { background: #e8f4fb; border: 1px solid #bcdcf0; border-radius: 10px; padding: 10px 16px; margin-bottom: 16px; }
+  .how ol { margin: 4px 0 0; padding-left: 20px; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 12px; margin-bottom: 16px; }
+  h2 { margin: 0; font-size: 15px; font-weight: 650; }
+  section > p { margin: 2px 0 10px; color: var(--muted); font-size: 13.5px; }
+  .row { display: grid; grid-template-columns: 190px minmax(0, 1fr) 250px 92px; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid #eef1f6; }
+  .rows > .row:first-child { border-top: 0; }
+  .name { color: var(--muted); font-size: 13px; }
+  .src { justify-self: start; }
+  span.src, div.src { font-size: 20px; padding: 2px 8px; background: #f1f4f9; border-radius: 6px; white-space: pre-wrap; }
+  canvas.src, img.src { display: block; border: 1px solid #e3e8f0; border-radius: 6px; max-width: 100%; }
+  input.dst, textarea.dst, .dst[contenteditable] { width: 100%; font: 16px/1.4 Consolas, "Cascadia Mono", ui-monospace, monospace; padding: 6px 9px; border: 1px solid #b9c4d4; border-radius: 6px; background: #fff; color: #101828; }
+  textarea.dst { resize: vertical; }
+  .dst[contenteditable] { min-height: 34px; }
+  .dst:disabled { background: #eceff4; }
+  .dst:focus { outline: 2px solid #38bdf8; outline-offset: 1px; }
+  .verdict { font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .verdict.ok { color: var(--ok); }
+  .verdict.bad { color: var(--bad); }
+  .verdict.wait { color: var(--wait); font-weight: 500; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 13.5px; }
+  .bar b { font-variant-numeric: tabular-nums; }
+  .css-text::before { content: attr(data-text); font: 600 22px/1.3 Verdana, sans-serif; color: #1f2937; }
+  .css-text { display: inline-block; padding: 4px 10px; background: #fff7e6; border-radius: 6px; min-height: 36px; }
+  svg.src { display: block; background: #eefaf3; border-radius: 6px; }
+  code { background: #eef2f7; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+  @media (max-width: 760px) { .row { grid-template-columns: 1fr; gap: 4px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>OCR AutoTyper — test page</h1>
+  <span class="score" id="score">0 / 0 correct</span>
+  <label>Image font
+    <select id="font">
+      <option value='"Segoe UI", Arial, sans-serif'>Segoe UI</option>
+      <option value="Arial, Helvetica, sans-serif">Arial</option>
+      <option value="Verdana, sans-serif">Verdana</option>
+      <option value="Tahoma, sans-serif">Tahoma</option>
+      <option value='"Times New Roman", serif'>Times New Roman</option>
+      <option value="Georgia, serif">Georgia</option>
+      <option value='"Courier New", monospace'>Courier New</option>
+      <option value="Consolas, monospace">Consolas</option>
+    </select>
+  </label>
+  <label>Size
+    <select id="size">
+      <option>14</option><option>18</option><option selected>24</option><option>32</option><option>44</option>
+    </select>
+  </label>
+  <label>Style
+    <select id="style">
+      <option value="dark">Dark on light</option>
+      <option value="light">Light on dark</option>
+      <option value="colour">Blue on yellow</option>
+    </select>
+  </label>
+  <button id="clearAll" title="Empty every field so the tests can run again">Clear all fields</button>
+</header>
+
+<main>
+  <div class="how">
+    <b>How to use this page</b>
+    <ol>
+      <li>Click the extension icon and press <b>Start Configuration</b>.</li>
+      <li>Press <b>+ Add mapping</b>, click a text (or image) in the middle column, then click the box next to it.</li>
+      <li>When the panel says “Found N rows built like this one”, press <b>Apply to all</b> — one pair then covers the whole section.</li>
+      <li>Repeat for the other sections, then press <b>Start automation</b>. Each row shows ✓ when its box holds exactly the expected text.</li>
+    </ol>
+  </div>
+
+  <section id="s1">
+    <h2>1 · Page text → four fields</h2>
+    <p>Ordinary web text. It is read straight from the page: exact, and without OCR.</p>
+    <div class="rows">
+      <div class="row" data-expect="Mohali"><span class="name">Word 1:</span><span class="src">Mohali</span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="Chandigarh"><span class="name">Word 2:</span><span class="src">Chandigarh</span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="Delhi"><span class="name">Word 3:</span><span class="src">Delhi</span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="123456"><span class="name">Word 4:</span><span class="src">123456</span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </div>
+  </section>
+
+  <section id="s2">
+    <h2>2 · Required cases, as images (OCR)</h2>
+    <p>Each text below is a picture drawn on a canvas, so it can only be read by OCR. Change the font, size and style at the top to try harder variants.</p>
+    <div class="rows" id="cases"></div>
+    <div class="rows" id="multi"></div>
+  </section>
+
+  <section id="s3">
+    <h2>3 · Ten regions → ten fields</h2>
+    <p>Ten independent images with ten fields, including the same word in several places and the same word in different letter cases.</p>
+    <div class="rows" id="ten"></div>
+  </section>
+
+  <section id="s4">
+    <h2>4 · Text that keeps changing</h2>
+    <p>The page changes both texts on a timer and measures, by itself, how long each field takes to follow. The codes here avoid O/0 and I/l/1 so that this section measures speed, not look-alikes.</p>
+    <div class="bar">
+      <button id="dynToggle">Start changing</button>
+      <label>every
+        <select id="dynEvery">
+          <option value="250">0.25 s</option><option value="500">0.5 s</option><option value="1000" selected>1 s</option><option value="2000">2 s</option>
+        </select>
+      </label>
+      <span>changes <b id="dynChanges">0</b></span>
+      <span>page text followed <b id="dynDomOk">0</b></span>
+      <span>image followed <b id="dynImgOk">0</b></span>
+      <span>wrong text typed <b id="dynWrong">0</b></span>
+    </div>
+    <div class="rows">
+      <div class="row" id="dynDomRow" data-expect="Ready"><span class="name">Page text<br><small id="dynDomLat">latency —</small></span><span class="src" id="dynDom">Ready</span><input class="dst" id="dynDomOut" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" id="dynImgRow" data-expect="Ready"><span class="name">Image (OCR)<br><small id="dynImgLat">latency —</small></span><canvas class="src" id="dynImg"></canvas><input class="dst" id="dynImgOut" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </div>
+  </section>
+
+  <section id="s5">
+    <h2>5 · Rows that appear later</h2>
+    <p>Map the first row and apply it to all. Rows added afterwards are picked up without any new setup.</p>
+    <div class="bar"><button id="addRow">Add a row</button><button id="addImgRow">Add an image row</button></div>
+    <div class="rows" id="later"></div>
+    <div class="rows" id="laterImg"></div>
+  </section>
+
+  <section id="s6">
+    <h2>6 · Text that only exists on screen</h2>
+    <p>These have no readable page text and are not images either, so the extension reads them from the screen. They must be fully visible in the window while running.</p>
+    <div class="rows">
+      <div class="row" data-expect="Screen Text 42"><span class="name">CSS-generated text</span><div class="src css-text" data-text="Screen Text 42"></div><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="Vector 7Q"><span class="name">SVG drawing</span><svg class="src" width="190" height="44" viewBox="0 0 190 44" aria-hidden="true"><text x="10" y="31" font-family="Verdana, sans-serif" font-size="24" font-weight="600" fill="#14532d">Vector 7Q</text></svg><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="Photo 2024" id="imgRow"><span class="name">&lt;img&gt; element</span><img class="src" id="imgSrc" alt=""><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </div>
+  </section>
+
+  <section id="s7">
+    <h2>7 · Awkward fields</h2>
+    <p>Fields that behave like the ones in real web apps.</p>
+    <div class="rows">
+      <div class="row" data-expect="Kt4-Rw9"><span class="name">Framework-controlled input<br><small>re-renders from its own state, like React</small></span><span class="src">Kt4-Rw9</span><input class="dst" id="controlled" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="Late Field"><span class="name">Disabled for 4 seconds<br><small id="lateNote">enables itself after loading</small></span><span class="src">Late Field</span><input class="dst" id="late" type="text" disabled autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row prefilled" data-expect="New Value" data-keep="already here"><span class="name">Already filled in<br><small>must be left alone unless “Overwrite” is on</small></span><span class="src">New Value</span><input class="dst" type="text" value="already here" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect="987654"><span class="name">Number field</span><span class="src">987654</span><input class="dst" type="number" autocomplete="off"><span class="verdict"></span></div>
+      <div class="row" id="swapRow" data-expect="Swap 31"><span class="name">Field the page re-creates<br><small>replaced by a new element on every edit</small></span><span class="src">Swap 31</span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row editable" data-expect="Rich Editor 5"><span class="name">Editable box<br><small>contenteditable</small></span><span class="src">Rich Editor 5</span><div class="dst" contenteditable="true" spellcheck="false"></div><span class="verdict"></span></div>
+      <div class="row colon" data-expect="X7-PQ92"><span class="name">Label and value in one text<br><small>use ⚙ → Type → “Only what follows the first :”</small></span><span class="src">Code: X7-PQ92</span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </div>
+  </section>
+
+  <section id="s8">
+    <h2>8 · Fields the page empties by itself</h2>
+    <p>Like a typing test: when the field holds the word shown, the page takes it, empties the field and shows the next word. Nothing may be reported as failed and no word may be entered twice.</p>
+    <div class="bar">
+      <button id="advRestart">Start again</button>
+      <span>15 words each</span>
+    </div>
+    <div class="rows">
+      <div class="row" id="advRow" data-expect=""><span class="name">Page text<br><small>accepted <b id="advOk">0</b> · wrong <b id="advBad">0</b></small></span><span class="src" id="advSrc"></span><input class="dst" id="advOut" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" id="advImgRow" data-expect=""><span class="name">Image (OCR)<br><small>accepted <b id="advImgOk">0</b> · wrong <b id="advImgBad">0</b></small></span><canvas class="src" id="advImg"></canvas><input class="dst" id="advImgOut" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </div>
+  </section>
+
+  <section id="s9">
+    <h2>9 · Sending the form</h2>
+    <p>The page moves on only when the answer is sent. The form takes Enter and must receive all three fields at once; the single field has a Send button (choose it in Setup → After typing → Pick a button).</p>
+    <div class="bar">
+      <button id="sendRestart" type="button">Start again</button>
+      <span>form: complete <b id="sendOk">0</b> · incomplete or wrong <b id="sendBad">0</b></span>
+      <span>button: accepted <b id="clickOk">0</b> · wrong <b id="clickBad">0</b></span>
+    </div>
+    <form class="rows" id="sendForm" autocomplete="off">
+      <div class="row" data-expect=""><span class="name">Form field 1</span><span class="src" id="sendA1"></span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect=""><span class="name">Form field 2</span><span class="src" id="sendA2"></span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+      <div class="row" data-expect=""><span class="name">Form field 3</span><span class="src" id="sendA3"></span><input class="dst" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </form>
+    <div class="rows">
+      <div class="row" id="clickRow" data-expect=""><span class="name">Field with a Send button<br><button id="clickBtn" type="button">Send</button></span><span class="src" id="clickSrc"></span><input class="dst" id="clickOut" type="text" autocomplete="off" spellcheck="false"><span class="verdict"></span></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  const CASES = [
+    ['Single uppercase letter', 'B'],
+    ['Single lowercase letter', 'b'],
+    ['Mixed-case word', 'MoHaLi'],
+    ['Numeric string', '123456789'],
+    ['Alphanumeric string', 'A1b2C3'],
+    ['Single word', 'Mohali'],
+    ['One-line sentence', 'Welcome to Chandigarh.'],
+    ['O and 0 side by side', 'O0O0'],
+    ['O and 0 in context', 'ROOM 2005'],
+    ['B and 8 side by side', 'B8B8'],
+    ['B and 8 in context', 'BLOCK 88B'],
+    ['Punctuation', 'AbC-123'],
+  ];
+  const MULTI = [
+    ['Two-line text', 'Line one: Mohali\nLine two: 12345'],
+    ['Paragraph', 'The quick brown fox\njumps over 13 lazy dogs\nnear Sector 17.'],
+  ];
+  const TEN = ['Mohali', 'Chandigarh', 'Delhi', '123456', 'Delhi', 'Word10', 'Hello World', 'moHali', 'MOHALI', 'Mohali'];
+  const DYNAMIC = ['Mohali', 'Chandigarh', 'Amritsar', 'Ropar', 'Shimla', 'Kasauli', 'Panchkula', 'Zirakpur', 'Sector 17',
+    'Word 42', 'Kt4-Rw9', 'X7-PQ92', 'A3b4C5', 'ZEBRA', 'zebra', 'ZeBrA', '987654', '24680', 'Hello World', 'Pass 7', 'MnQ-553',
+    'Gate 9', 'Sunday', 'Kharar', 'Batch 68', 'uvwxyz', 'UVWXYZ', 'Ph: 98765', 'Rs. 4250', 'Kaur & Sons'];
+
+  // ------------------------------------------------------------ drawing
+  function palette() {
+    const s = $('style').value;
+    if (s === 'light') return { bg: '#111827', fg: '#f9fafb' };
+    if (s === 'colour') return { bg: '#fef08a', fg: '#1d4ed8' };
+    return { bg: '#ffffff', fg: '#111827' };
+  }
+
+  function drawText(canvas, text) {
+    const size = Number($('size').value);
+    const font = `${size}px ${$('font').value}`;
+    const dpr = window.devicePixelRatio || 1;
+    const lines = String(text).split('\n');
+    const ctx = canvas.getContext('2d');
+    ctx.font = font;
+    const lineH = Math.round(size * 1.35);
+    const pad = Math.round(size * 0.5);
+    const w = Math.ceil(Math.max(...lines.map((l) => ctx.measureText(l).width))) + pad * 2;
+    const h = lineH * lines.length + pad;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    const p = palette();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = p.bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = p.fg;
+    ctx.font = font;
+    ctx.textBaseline = 'alphabetic';
+    lines.forEach((l, i) => ctx.fillText(l, pad, pad / 2 + lineH * i + Math.round(size * 1.02)));
+  }
+
+  function makeRow(name, expect, kind, multi) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.dataset.expect = expect;
+    const label = document.createElement('span');
+    label.className = 'name';
+    label.textContent = name;
+    let src;
+    if (kind === 'canvas') {
+      src = document.createElement('canvas');
+      src.className = 'src';
+      src.dataset.text = expect;
+      drawText(src, expect);
+    } else {
+      src = document.createElement('span');
+      src.className = 'src';
+      src.textContent = expect;
+    }
+    let dst;
+    if (multi) {
+      dst = document.createElement('textarea');
+      dst.rows = expect.split('\n').length;
+    } else {
+      dst = document.createElement('input');
+      dst.type = 'text';
+    }
+    dst.className = 'dst';
+    dst.autocomplete = 'off';
+    dst.spellcheck = false;
+    const verdict = document.createElement('span');
+    verdict.className = 'verdict';
+    row.append(label, src, dst, verdict);
+    return row;
+  }
+
+  CASES.forEach(([name, text]) => $('cases').append(makeRow(name, text, 'canvas', false)));
+  MULTI.forEach(([name, text]) => $('multi').append(makeRow(name, text, 'canvas', true)));
+  TEN.forEach((text, i) => $('ten').append(makeRow('Region ' + (i + 1), text, 'canvas', false)));
+
+  function redrawAll() {
+    document.querySelectorAll('canvas.src[data-text]').forEach((c) => drawText(c, c.dataset.text));
+    drawText($('dynImg'), dynText);
+    if (window.__adv) drawText($('advImg'), window.__adv.img.word);
+    const tmp = document.createElement('canvas');
+    drawText(tmp, 'Photo 2024');
+    $('imgSrc').src = tmp.toDataURL('image/png');
+    $('imgSrc').style.width = tmp.style.width;
+    $('imgSrc').style.height = tmp.style.height;
+  }
+
+  // ------------------------------------------------------------- dynamic
+  let dynText = 'Ready';
+  let dynTimer = 0;
+  let dynAt = 0;
+  const dyn = { changes: 0, domOk: 0, imgOk: 0, wrong: 0, domDone: true, imgDone: true, domLat: [], imgLat: [], seen: new Set(['Ready']) };
+
+  function dynStep() {
+    // Score the text that is about to be replaced.
+    if (dyn.changes > 0) {
+      if ($('dynDomOut').value === dynText) dyn.domOk++;
+      if ($('dynImgOut').value === dynText) dyn.imgOk++;
+    }
+    let next;
+    do {
+      next = DYNAMIC[Math.floor(Math.random() * DYNAMIC.length)];
+    } while (next === dynText);
+    dynText = next;
+    dyn.seen.add(next);
+    dyn.changes++;
+    dyn.domDone = false;
+    dyn.imgDone = false;
+    $('dynDom').textContent = next;
+    drawText($('dynImg'), next);
+    $('dynDomRow').dataset.expect = next;
+    $('dynImgRow').dataset.expect = next;
+    dynAt = performance.now();
+    showDyn();
+  }
+
+  function fmt(list) {
+    if (!list.length) return 'latency —';
+    const last = list[list.length - 1];
+    const avg = list.reduce((a, b) => a + b, 0) / list.length;
+    const max = Math.max(...list);
+    const f = (v) => (v < 10 ? v.toFixed(1) : Math.round(v)) + ' ms';
+    return `last ${f(last)} · avg ${f(avg)} · max ${f(max)}`;
+  }
+
+  function showDyn() {
+    $('dynChanges').textContent = dyn.changes;
+    $('dynDomOk').textContent = dyn.domOk + ' / ' + Math.max(0, dyn.changes - 1);
+    $('dynImgOk').textContent = dyn.imgOk + ' / ' + Math.max(0, dyn.changes - 1);
+    $('dynWrong').textContent = dyn.wrong;
+    $('dynDomLat').textContent = fmt(dyn.domLat);
+    $('dynImgLat').textContent = fmt(dyn.imgLat);
+  }
+
+  function watchDyn(outId, doneKey, latKey) {
+    $(outId).addEventListener('input', (e) => {
+      const v = e.target.value;
+      if (v === dynText) {
+        if (!dyn[doneKey]) {
+          dyn[doneKey] = true;
+          dyn[latKey].push(performance.now() - dynAt);
+          if (dyn[latKey].length > 200) dyn[latKey].shift();
+        }
+      } else if (v !== '' && !dyn.seen.has(v)) {
+        dyn.wrong++; // text that was never shown at all
+      }
+      showDyn();
+    });
+  }
+  watchDyn('dynDomOut', 'domDone', 'domLat');
+  watchDyn('dynImgOut', 'imgDone', 'imgLat');
+
+  $('dynToggle').addEventListener('click', () => {
+    if (dynTimer) {
+      clearInterval(dynTimer);
+      dynTimer = 0;
+      $('dynToggle').textContent = 'Start changing';
+    } else {
+      dynStep();
+      dynTimer = setInterval(dynStep, Number($('dynEvery').value));
+      $('dynToggle').textContent = 'Stop changing';
+    }
+  });
+  $('dynEvery').addEventListener('change', () => {
+    if (!dynTimer) return;
+    clearInterval(dynTimer);
+    dynTimer = setInterval(dynStep, Number($('dynEvery').value));
+  });
+
+  // ---------------------------------------------------------- later rows
+  const LATER = ['Ludhiana', 'Patiala', 'Jalandhar', 'Bathinda', 'Pathankot', 'Hoshiarpur', 'Moga', 'Firozpur', 'Sangrur', 'Barnala'];
+  let laterN = 0;
+  function addLater(kind) {
+    const word = LATER[laterN % LATER.length] + (laterN >= LATER.length ? ' ' + laterN : '');
+    laterN++;
+    (kind === 'canvas' ? $('laterImg') : $('later')).append(makeRow('Row ' + laterN, word, kind, false));
+  }
+  addLater('span');
+  addLater('span');
+  addLater('canvas');
+  addLater('canvas');
+  $('addRow').addEventListener('click', () => addLater('span'));
+  $('addImgRow').addEventListener('click', () => addLater('canvas'));
+
+  // ------------------------------------------------------ awkward fields
+  // A "controlled" input: its value is whatever the app state says, and the
+  // state only changes through input events — exactly how React and friends work.
+  let controlledState = '';
+  const controlled = $('controlled');
+  controlled.addEventListener('input', (e) => {
+    controlledState = e.target.value;
+  });
+  setInterval(() => {
+    if (controlled.value !== controlledState) controlled.value = controlledState;
+  }, 40);
+
+  // A field that the page throws away and builds again on every edit (a re-render with a new element).
+  $('swapRow').addEventListener('input', (e) => {
+    const old = e.target;
+    if (!old.classList.contains('dst')) return;
+    const fresh = old.cloneNode(false);
+    fresh.value = old.value;
+    old.replaceWith(fresh);
+  });
+
+  // ------------------------------------------- fields the page empties
+  // The page accepts the word as soon as the field holds it, empties the field and moves on.
+  const ADV_WORDS = ['Mohali', 'Ropar', 'Shimla', 'Kasauli', 'Zirakpur', 'Sunday', 'Kharar', 'ZEBRA', 'zebra', 'ZeBrA',
+    'Panchkula', '24680', 'Hello World', 'Gate 9', 'Amritsar'];
+  function advancer(show, out, okEl, badEl) {
+    const run = { ok: 0, bad: 0, word: '', i: 0, entered: [] };
+    const paint = () => {
+      okEl.textContent = String(run.ok);
+      badEl.textContent = String(run.bad);
+    };
+    const next = () => {
+      run.word = run.i < ADV_WORDS.length ? ADV_WORDS[run.i] : '';
+      run.i++;
+      show(run.word);
+    };
+    out.addEventListener('input', () => {
+      const v = out.value;
+      if (run.word && v === run.word) {
+        run.ok++;
+        run.entered.push(v);
+        out.value = '';
+        next();
+      } else if (v !== '' && run.word.indexOf(v) !== 0) {
+        run.bad++; // not the word and not on the way to it
+        run.entered.push(v);
+      }
+      paint();
+    });
+    run.restart = () => {
+      run.ok = 0;
+      run.bad = 0;
+      run.i = 0;
+      run.entered = [];
+      out.value = '';
+      next();
+      paint();
+    };
+    run.restart();
+    return run;
+  }
+  const adv = {
+    text: advancer((w) => { $('advSrc').textContent = w; }, $('advOut'), $('advOk'), $('advBad')),
+    img: advancer((w) => drawText($('advImg'), w), $('advImgOut'), $('advImgOk'), $('advImgBad')),
+  };
+  window.__adv = adv;
+  $('advRestart').addEventListener('click', () => {
+    adv.text.restart();
+    adv.img.restart();
+  });
+
+  // ---------------------------------------------------- sending the form
+  const SEND_ROUNDS = [['Mohali', 'Ropar', '24680'], ['Shimla', 'ZeBrA', 'Gate 9'], ['Kharar', 'Sunday', 'A3b4C5'],
+    ['Kasauli', 'zebra', '987654'], ['Amritsar', 'ZEBRA', 'Pass 7']];
+  const CLICK_WORDS = ['Zirakpur', 'Panchkula', 'Word 42', 'MnQ-553', 'Hello World', 'uvwxyz', 'Batch 68', 'Kaur & Sons'];
+  const send = { ok: 0, bad: 0, round: 0, clickOk: 0, clickBad: 0, word: 0 };
+  window.__send = send;
+  const sendInputs = () => Array.from($('sendForm').querySelectorAll('.dst'));
+  function showSend() {
+    const words = SEND_ROUNDS[send.round] || ['', '', ''];
+    ['sendA1', 'sendA2', 'sendA3'].forEach((id, i) => { $(id).textContent = words[i]; });
+    $('clickSrc').textContent = CLICK_WORDS[send.word] || '';
+    $('sendOk').textContent = String(send.ok);
+    $('sendBad').textContent = String(send.bad);
+    $('clickOk').textContent = String(send.clickOk);
+    $('clickBad').textContent = String(send.clickBad);
+  }
+  $('sendForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const words = SEND_ROUNDS[send.round];
+    if (!words) return;
+    if (sendInputs().every((el, i) => el.value === words[i])) {
+      send.ok++;
+      send.round++;
+      sendInputs().forEach((el) => { el.value = ''; });
+    } else {
+      send.bad++; // sent too early, or with a wrong text
+    }
+    showSend();
+  });
+  $('clickBtn').addEventListener('click', () => {
+    const word = CLICK_WORDS[send.word];
+    if (!word) return;
+    if ($('clickOut').value === word) {
+      send.clickOk++;
+      send.word++;
+      $('clickOut').value = '';
+    } else {
+      send.clickBad++;
+    }
+    showSend();
+  });
+  $('sendRestart').addEventListener('click', () => {
+    Object.assign(send, { ok: 0, bad: 0, round: 0, clickOk: 0, clickBad: 0, word: 0 });
+    sendInputs().forEach((el) => { el.value = ''; });
+    $('clickOut').value = '';
+    showSend();
+  });
+  showSend();
+
+  function armLate() {
+    $('late').disabled = true;
+    $('lateNote').textContent = 'enables itself in 4 seconds';
+    setTimeout(() => {
+      $('late').disabled = false;
+      $('lateNote').textContent = 'now enabled';
+    }, 4000);
+  }
+  armLate();
+
+  // ------------------------------------------------------------- scoring
+  function fieldValue(el) {
+    if (el.isContentEditable) return (el.innerText || '').replace(/\u00a0/g, ' ').replace(/\n$/, '');
+    return el.value;
+  }
+
+  function results() {
+    return Array.from(document.querySelectorAll('.row')).map((row, i) => {
+      const dst = row.querySelector('.dst');
+      const value = fieldValue(dst);
+      const expect = row.dataset.expect;
+      const keep = row.dataset.keep;
+      const section = row.closest('section').id;
+      let state = 'wait';
+      if (value === expect) state = 'ok';
+      else if (keep !== undefined && value === keep) state = 'kept';
+      else if (value !== '') state = 'bad';
+      return { i, section, expect, value, state };
+    });
+  }
+  window.__results = results;
+
+  function score() {
+    const rows = document.querySelectorAll('.row');
+    const res = results();
+    let ok = 0;
+    let bad = 0;
+    let total = 0;
+    res.forEach((r, i) => {
+      const verdict = rows[i].querySelector('.verdict');
+      if (r.section === 's4') {
+        // Changing text: a field that is one step behind is not "wrong".
+        const behind = r.state === 'bad' && dyn.seen.has(r.value);
+        verdict.className = 'verdict ' + (r.state === 'ok' ? 'ok' : behind ? 'wait' : r.state === 'bad' ? 'bad' : 'wait');
+        verdict.textContent = r.state === 'ok' ? '✓ matches' : behind ? 'catching up' : r.state === 'bad' ? '✗ differs' : 'waiting';
+        return;
+      }
+      if (r.section === 's9') {
+        const single = rows[i].id === 'clickRow';
+        const okN = single ? send.clickOk : send.ok;
+        const badN = single ? send.clickBad : send.bad;
+        const all = single ? CLICK_WORDS.length : SEND_ROUNDS.length;
+        verdict.className = 'verdict ' + (badN ? 'bad' : okN >= all ? 'ok' : 'wait');
+        verdict.textContent = badN ? `✗ ${badN} wrong` : okN >= all ? '✓ all sent' : `${okN} / ${all}`;
+        return;
+      }
+      if (r.section === 's8') {
+        const run = rows[i].id === 'advRow' ? adv.text : adv.img;
+        const done = run.ok >= ADV_WORDS.length;
+        verdict.className = 'verdict ' + (run.bad ? 'bad' : done ? 'ok' : 'wait');
+        verdict.textContent = run.bad ? `✗ ${run.bad} wrong` : done ? '✓ all accepted' : `${run.ok} / ${ADV_WORDS.length}`;
+        return;
+      }
+      total++;
+      if (r.state === 'ok') ok++;
+      if (r.state === 'bad') bad++;
+      verdict.className = 'verdict ' + (r.state === 'ok' || r.state === 'kept' ? 'ok' : r.state === 'bad' ? 'bad' : 'wait');
+      verdict.textContent = r.state === 'ok' ? '✓ correct' : r.state === 'kept' ? '✓ left alone' : r.state === 'bad' ? '✗ wrong' : 'empty';
+    });
+    $('score').innerHTML = `<span class="ok">${ok}</span> / ${total} correct` + (bad ? ` · <span class="bad">${bad} wrong</span>` : '');
+  }
+  setInterval(score, 150);
+
+  $('clearAll').addEventListener('click', () => {
+    document.querySelectorAll('.row').forEach((row) => {
+      const dst = row.querySelector('.dst');
+      const keep = row.dataset.keep;
+      if (dst.isContentEditable) dst.textContent = '';
+      else dst.value = keep !== undefined ? keep : '';
+      dst.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    controlledState = '';
+    armLate();
+  });
+
+  ['font', 'size', 'style'].forEach((id) => $(id).addEventListener('change', redrawAll));
+  redrawAll();
+  showDyn();
+  score();
+})();
+</script>
+</body>
+</html>
