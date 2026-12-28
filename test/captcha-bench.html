@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR AutoTyper — captcha benchmark</title>
+<style>
+  :root { --line:#dfe5ee; --muted:#5b6b82; --ok:#047857; --bad:#b91c1c; --wait:#92400e; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:#f4f6fa; color:#101828; font:14px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:10px 24px; }
+  header h1 { margin:0 0 6px; font-size:17px; font-weight:650; }
+  header .bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; }
+  header .score { font-weight:650; font-size:13px; font-variant-numeric:tabular-nums; }
+  header .score .ok{color:var(--ok);} header .score .bad{color:var(--bad);} header .score .wait{color:var(--wait);}
+  header label { color:var(--muted); font-size:12.5px; }
+  select, button { font:inherit; font-size:13px; padding:4px 9px; border:1px solid #c5cfdd; border-radius:6px; background:#fff; color:inherit; cursor:pointer; }
+  button:hover { background:#eef2f7; }
+  main { max-width:1040px; margin:0 auto; padding:16px 24px 80px; }
+  .how { background:#e8f4fb; border:1px solid #bcdcf0; border-radius:10px; padding:10px 16px; margin-bottom:16px; font-size:13.5px; }
+  .how ol { margin:4px 0 0; padding-left:20px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 18px 12px; }
+  .row { display:grid; grid-template-columns:70px 200px minmax(140px,1fr) 80px; align-items:center; gap:12px; padding:5px 0; border-top:1px solid #eef1f6; }
+  .rows > .row:first-child { border-top:0; }
+  .name { color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; }
+  canvas.src { display:block; border:1px solid #e3e8f0; border-radius:5px; background:#fff; }
+  input.dst { width:100%; font:16px/1.4 Consolas, "Cascadia Mono", ui-monospace, monospace; padding:6px 9px; border:1px solid #b9c4d4; border-radius:6px; background:#fff; color:#101828; }
+  input.dst:focus { outline:2px solid #38bdf8; outline-offset:1px; }
+  .verdict { font-size:12.5px; font-weight:650; white-space:nowrap; }
+  .verdict.ok{color:var(--ok);} .verdict.bad{color:var(--bad);}
+</style>
+</head>
+<body>
+<header>
+  <h1>OCR AutoTyper — captcha benchmark</h1>
+  <div class="bar">
+    <span class="score" id="score">—</span>
+    <label>Difficulty
+      <select id="difficulty">
+        <option value="clean">Clean</option>
+        <option value="mild">Mild</option>
+        <option value="hard" selected>Hard</option>
+      </select>
+    </label>
+    <label>Count
+      <select id="count">
+        <option>100</option><option>250</option><option selected>500</option><option>1000</option>
+      </select>
+    </label>
+    <label>Length
+      <select id="len"><option>4</option><option selected>5</option><option>6</option></select>
+    </label>
+    <label>Characters
+      <select id="charset" title="Look-alikes include O/0, I/l/1 — the hard case">
+        <option value="standard" selected>No look-alikes</option>
+        <option value="lookalike">Include O/0 I/l/1</option>
+      </select>
+    </label>
+    <button id="regen">Regenerate</button>
+    <button id="clear">Clear fields</button>
+  </div>
+</header>
+<main>
+  <div class="how">
+    <b>How to benchmark</b>
+    <ol>
+      <li>Click the extension icon → <b>Start Configuration</b>.</li>
+      <li><b>+ Add mapping</b> → click the first captcha image → click the empty box next to it.</li>
+      <li>When it says “Found N rows built like this one”, press <b>Apply to all</b>.</li>
+      <li><b>Start automation</b>, then watch the score, accuracy and latency at the top.</li>
+    </ol>
+    Accuracy = fields holding the exact ground-truth text. Hard mode is deliberately captcha-style (warped + rotated text, noise, lines) to show how the OCR copes.
+  </div>
+  <section><div class="rows" id="rows"></div></section>
+</main>
+<script>
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+
+  const FONTS = ['Arial', 'Verdana', 'Tahoma', '"Times New Roman"', 'Georgia', '"Courier New"', 'Consolas', '"Trebuchet MS"', '"Comic Sans MS"', 'Impact'];
+  const CHARSETS = {
+    standard: 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789',
+    lookalike: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789',
+  };
+
+  const rand = (n) => Math.floor(Math.random() * n);
+  const pick = (a) => a[rand(a.length)];
+  const hsl = (h, s, l) => `hsl(${h} ${s}% ${l}%)`;
+  const lightBg = () => hsl(rand(60), 15 + rand(10), 92 + rand(6));
+  const darkBg = () => hsl(rand(360), 12 + rand(8), 10 + rand(8));
+  const darkFg = () => hsl(rand(360), 45 + rand(25), 18 + rand(16));
+  const lightFg = () => hsl(rand(360), 55 + rand(25), 78 + rand(14));
+
+  function makeText(len, lookalike) {
+    const cs = lookalike ? CHARSETS.lookalike : CHARSETS.standard;
+    let s = '';
+    for (let i = 0; i < len; i++) s += cs[rand(cs.length)];
+    return s;
+  }
+
+  function warp(canvas, amp, wl) {
+    const w = canvas.width, h = canvas.height;
+    const ctx = canvas.getContext('2d');
+    const src = ctx.getImageData(0, 0, w, h);
+    const dst = ctx.createImageData(w, h);
+    const s = src.data, d = dst.data;
+    for (let x = 0; x < w; x++) {
+      const off = Math.round(amp * Math.sin((x / wl) * Math.PI * 2));
+      for (let y = 0; y < h; y++) {
+        const sy = y + off;
+        if (sy >= 0 && sy < h) {
+          const si = (sy * w + x) * 4, di = (y * w + x) * 4;
+          d[di] = s[si]; d[di + 1] = s[si + 1]; d[di + 2] = s[si + 2]; d[di + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(dst, 0, 0);
+  }
+
+  function drawCaptcha(canvas, text, level) {
+    const scale = 2, W = 180, H = 60;
+    canvas.width = W * scale;
+    canvas.height = H * scale;
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    const light = Math.random() < 0.75;
+    ctx.fillStyle = light ? lightBg() : darkBg();
+    ctx.fillRect(0, 0, W, H);
+    const fg = light ? darkFg() : lightFg();
+    const hard = level >= 2, mild = level >= 1;
+    const font = pick(FONTS);
+    const baseSize = 30 + rand(7);
+    const chars = text.split('');
+    ctx.textBaseline = 'alphabetic';
+    const widths = [];
+    let total = 0;
+    for (const ch of chars) {
+      ctx.font = baseSize + 'px ' + font;
+      const w = ctx.measureText(ch).width;
+      widths.push(w);
+      total += w;
+    }
+    let x = Math.max(5, (W - total) / 2);
+    const amp = hard ? 6 + rand(5) : mild ? 3 + rand(3) : 0;
+    const wl = 32 + rand(28);
+    for (let i = 0; i < chars.length; i++) {
+      const ch = chars[i];
+      const size = baseSize + (hard ? rand(9) - 4 : mild ? rand(5) - 2 : 0);
+      ctx.font = size + 'px ' + font;
+      const y = H / 2 + 8 + amp * Math.sin((x / wl) * Math.PI * 2);
+      const rot = ((hard ? rand(56) - 28 : mild ? rand(28) - 14 : rand(10) - 5)) * Math.PI / 180;
+      ctx.save();
+      ctx.translate(x + widths[i] / 2, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = fg;
+      ctx.fillText(ch, -widths[i] / 2, 0);
+      ctx.restore();
+      x += widths[i] + (hard ? rand(3) - 1 : 2);
+    }
+    if (mild) {
+      const lines = hard ? 2 + rand(2) : 1;
+      ctx.lineWidth = 1;
+      for (let i = 0; i < lines; i++) {
+        ctx.strokeStyle = light ? 'rgba(0,0,0,' + (hard ? 0.16 : 0.08) + ')' : 'rgba(255,255,255,' + (hard ? 0.2 : 0.1) + ')';
+        ctx.beginPath();
+        ctx.moveTo(rand(W), rand(H));
+        ctx.bezierCurveTo(rand(W), rand(H), rand(W), rand(H), rand(W), rand(H));
+        ctx.stroke();
+      }
+      const dots = hard ? 130 : 50;
+      ctx.fillStyle = light ? 'rgba(0,0,0,' + (hard ? 0.13 : 0.06) + ')' : 'rgba(255,255,255,' + (hard ? 0.16 : 0.08) + ')';
+      for (let i = 0; i < dots; i++) ctx.fillRect(rand(W), rand(H), 1, 1);
+    }
+    if (hard) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      warp(canvas, (3 + rand(4)) * scale, (40 + rand(40)) * scale);
+    }
+  }
+
+  const state = { total: 0, lat: [], startAt: 0, armed: false };
+  function resetState() {
+    state.total = document.querySelectorAll('.row').length;
+    state.lat = [];
+    state.startAt = performance.now();
+    state.armed = false;
+  }
+  function fmt(v) { return v < 10000 ? v.toFixed(0) + ' ms' : (v / 1000).toFixed(2) + ' s'; }
+
+  function bindField(row, input) {
+    input.addEventListener('input', () => {
+      if (!state.armed) { state.armed = true; state.startAt = performance.now(); state.lat = []; }
+      const ok = input.value === row.dataset.expect;
+      const v = row.querySelector('.verdict');
+      v.className = 'verdict ' + (ok ? 'ok' : input.value === '' ? '' : 'bad');
+      v.textContent = ok ? '✓' : input.value === '' ? '' : '✗';
+      if (ok && !row.dataset.done) {
+        row.dataset.done = '1';
+        state.lat.push(performance.now() - state.startAt);
+      }
+      refresh();
+    });
+  }
+
+  function refresh() {
+    const rows = document.querySelectorAll('.row');
+    let correct = 0, wrong = 0, empty = 0, done = 0;
+    rows.forEach((r) => {
+      const v = r.querySelector('.dst').value;
+      if (v === r.dataset.expect) { correct++; done++; }
+      else if (v !== '') wrong++;
+      else empty++;
+    });
+    const total = rows.length;
+    state.total = total;
+    const acc = total ? (correct / total * 100) : 0;
+    let lat = 'latency —';
+    if (state.lat.length) {
+      const last = state.lat[state.lat.length - 1];
+      const avg = state.lat.reduce((a, b) => a + b, 0) / state.lat.length;
+      const max = Math.max.apply(null, state.lat);
+      lat = 'last ' + fmt(last) + ' · avg ' + fmt(avg) + ' · max ' + fmt(max);
+    }
+    let all = '';
+    if (total && done === total) all = ' · all ' + total + ' in ' + fmt(Math.max.apply(null, state.lat));
+    $('score').innerHTML =
+      '<span class="ok">' + correct + '</span> / ' + total + ' correct (' + acc.toFixed(1) + '%)' +
+      (wrong ? ' · <span class="bad">' + wrong + ' wrong</span>' : '') +
+      (empty ? ' · <span class="wait">' + empty + ' empty</span>' : '') +
+      '<br><small>' + lat + all + '</small>';
+  }
+
+  function build() {
+    const count = Number($('count').value);
+    const len = Number($('len').value);
+    const level = ['clean', 'mild', 'hard'].indexOf($('difficulty').value);
+    const lookalike = $('charset').value === 'lookalike';
+    const rows = $('rows');
+    rows.textContent = '';
+    resetState();
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const text = makeText(len, lookalike);
+      const row = document.createElement('div');
+      row.className = 'row';
+      row.dataset.expect = text;
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = '#' + (i + 1);
+      const canvas = document.createElement('canvas');
+      canvas.className = 'src';
+      drawCaptcha(canvas, text, level);
+      const input = document.createElement('input');
+      input.className = 'dst';
+      input.type = 'text';
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      const verdict = document.createElement('span');
+      verdict.className = 'verdict';
+      row.append(name, canvas, input, verdict);
+      bindField(row, input);
+      frag.appendChild(row);
+    }
+    rows.appendChild(frag);
+    refresh();
+  }
+
+  $('regen').addEventListener('click', build);
+  $('clear').addEventListener('click', () => {
+    document.querySelectorAll('.row').forEach((r) => {
+      r.querySelector('.dst').value = '';
+      delete r.dataset.done;
+      const v = r.querySelector('.verdict');
+      v.className = 'verdict';
+      v.textContent = '';
+    });
+    resetState();
+    refresh();
+  });
+  ['difficulty', 'count', 'len', 'charset'].forEach((id) => $(id).addEventListener('change', build));
+
+  build();
+  setInterval(refresh, 300);
+})();
+</script>
+</body>
+</html>
